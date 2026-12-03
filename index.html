@@ -130,7 +130,7 @@
               <div><span class="editor-kicker">PICTURE EDIT</span><h3 id="photo-editor-title">Fine-tune a picture</h3></div>
               <span class="editor-selection" id="photoSelection" aria-live="polite">Choose a picture on the page</span>
             </div>
-            <p class="editor-help">Select a picture above. Drag to move it, or choose crop to draw a new crop area.</p>
+            <p class="editor-help">Select a picture above. Drag to move it, or choose Crop to draw a crop area. Use +/− or scroll over a slider for fine adjustments.</p>
             <div class="editor-tools" role="group" aria-label="Picture editing mode">
               <button type="button" class="editor-mode is-active" id="photoMoveMode" aria-pressed="true" disabled>Move</button>
               <button type="button" class="editor-mode" id="photoCropMode" aria-pressed="false" disabled>Crop</button>
@@ -138,8 +138,27 @@
               <button type="button" class="editor-reset" id="resetPhotoEdit" disabled>Reset picture</button>
             </div>
             <div class="editor-adjustments">
-              <label class="editor-range" for="photoScale"><span><b>Size</b><output id="photoScaleValue" for="photoScale">100%</output></span><input id="photoScale" type="range" min="0.1" max="8" step="0.01" value="1" disabled /></label>
-              <label class="editor-range rotation-range" for="photoRotation"><span><b>Turn</b><span class="rotation-value"><input id="photoRotation" type="number" min="-3600" max="3600" step="0.1" value="0" aria-label="Picture rotation in degrees" disabled /><span>°</span></span></span><input id="photoRotationSlider" type="range" min="-180" max="180" step="0.1" value="0" aria-label="Turn picture" disabled /></label>
+              <div class="editor-range">
+                <span><label for="photoScale"><b>Size</b></label><output id="photoScaleValue" for="photoScale">100%</output></span>
+                <div class="editor-stepper">
+                  <button type="button" id="decreasePhotoSize" aria-label="Decrease size by 1 percentage point" disabled>−</button>
+                  <input id="photoScale" type="range" min="0.1" max="8" step="0.01" value="1" disabled />
+                  <button type="button" id="increasePhotoSize" aria-label="Increase size by 1 percentage point" disabled>+</button>
+                </div>
+              </div>
+              <div class="editor-range">
+                <span><label for="photoRotationSlider"><b>Turn</b></label><span class="rotation-value"><input id="photoRotation" type="number" min="-3600" max="3600" step="0.1" value="0" aria-label="Picture rotation in degrees" disabled /><span>°</span></span></span>
+                <div class="editor-stepper">
+                  <button type="button" id="decreasePhotoTurn" aria-label="Decrease rotation by 1 degree" disabled>−</button>
+                  <input id="photoRotationSlider" type="range" min="-180" max="180" step="0.1" value="0" disabled />
+                  <button type="button" id="increasePhotoTurn" aria-label="Increase rotation by 1 degree" disabled>+</button>
+                </div>
+              </div>
+            </div>
+            <div class="editor-reset-actions" role="group" aria-label="Reset one picture adjustment">
+              <button type="button" class="editor-partial-reset" id="resetPhotoSize" disabled>Reset size</button>
+              <button type="button" class="editor-partial-reset" id="resetPhotoMove" disabled>Reset move</button>
+              <button type="button" class="editor-partial-reset" id="resetPhotoTurn" disabled>Reset turn</button>
             </div>
           </section>
           <div class="preview-controls">

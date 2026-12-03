@@ -82,7 +82,7 @@ function drawCaption(ctx, { title, timestamp, lines, x, y, width, height }) {
 }
 
 /** Paint one planned page. Coordinates below are in millimetres. */
-export function drawPage(canvas, plan, pageIndex, { dpi = 120 } = {}) {
+export function drawPage(canvas, plan, pageIndex, { dpi = 120, cropSource } = {}) {
   const page = plan.pages[pageIndex];
   if (!page) throw new Error('That page does not exist.');
   if (!Number.isFinite(dpi) || dpi <= 0) throw new Error('Resolution must be greater than zero.');
@@ -95,13 +95,16 @@ export function drawPage(canvas, plan, pageIndex, { dpi = 120 } = {}) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, plan.pageWidth, plan.pageHeight);
   ctx.imageSmoothingQuality = 'high';
-  for (const placement of page.placements) drawPhoto(ctx, placement);
+  const placements = cropSource ? page.placements.map(placement =>
+    placement.image === cropSource && placement.cropSource ? { ...placement, ...placement.cropSource } : placement)
+    : page.placements;
+  for (const placement of placements) drawPhoto(ctx, placement);
 
   if (plan.guides) {
     ctx.strokeStyle = '#888';
     ctx.lineWidth = 0.2;
     ctx.beginPath();
-    for (const { fromX, fromY, toX, toY } of cutGuides(page, plan.pageWidth, plan.pageHeight)) {
+    for (const { fromX, fromY, toX, toY } of cutGuides({ ...page, placements }, plan.pageWidth, plan.pageHeight)) {
       ctx.moveTo(fromX, fromY);
       ctx.lineTo(toX, toY);
     }

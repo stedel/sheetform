@@ -16,14 +16,31 @@ test('moves, scales, and turns around the transformed photo center without chang
   near(photo.imageY + photo.imageHeight / 2, 45);
 });
 
-test('crop edges clip the rotated photo itself, not just its bounding box', () => {
+test('a crop covers the padded frame, using the pixels inside a rotated selection', () => {
   const square = { imageX: 30, imageY: 30, imageWidth: 40, imageHeight: 40, rotation: 0 };
   const photo = transformPhoto(frame, square, { degrees: 45, crop: { x: 0.3, y: 0.3, width: 0.08, height: 0.08 } });
   const corner = 100 - Math.sqrt(800) - 38;
-  near(photo.imageX, corner);
-  near(photo.imageY, corner);
-  near(photo.imageWidth, 38 - corner);
-  near(photo.imageHeight, 38 - corner);
+  near(photo.paint.zoom, 300 / (38 - corner));
+  near(photo.imageX, 0);
+  near(photo.imageY, 0);
+  near(photo.imageWidth, 100);
+  near(photo.imageHeight, 100);
+});
+
+test('cropped photos fill the frame without stretching and retain a source preview', () => {
+  const photo = transformPhoto(frame, fitted, { crop: { x: 0.4, y: 0.42, width: 0.2, height: 0.12 } });
+  near(photo.paint.zoom, 100 / 12);
+  near(photo.paint.width / photo.paint.height, 2.5);
+  assert.deepEqual(photo.paint.crop, frame);
+  assert.deepEqual([photo.imageX, photo.imageY, photo.imageWidth, photo.imageHeight], [0, 0, 100, 100]);
+  assert.deepEqual(photo.cropSource, transformPhoto(frame, fitted, {}));
+});
+
+test('a crop containing no visible pixels remains empty rather than zooming an empty selection', () => {
+  const photo = transformPhoto(frame, fitted, { crop: { x: 0, y: 0, width: 0.1, height: 0.1 } });
+  assert.equal(photo.imageWidth, 0);
+  assert.equal(photo.imageHeight, 0);
+  assert.equal(photo.cropSource.imageWidth, 50);
 });
 
 test('edits retain grid positions, clip at padding, and are snapshotted for the renderer', () => {
@@ -37,9 +54,10 @@ test('edits retain grid positions, clip at padding, and are snapshotted for the 
   assert.deepEqual(edited.frame, { x: 10, y: 10, width: 50, height: 80 });
   assert.deepEqual([edited.x, edited.y, edited.width, edited.height], [unmodified.x, unmodified.y, unmodified.width, unmodified.height]);
   assert.equal(edited.rotation, 107.5);
-  assert.deepEqual(edited.paint.crop, { x: 20, y: 30, width: 40, height: 60 });
-  near(edited.imageWidth, 40);
-  near(edited.imageHeight, 60);
+  assert.deepEqual(edited.paint.crop, edited.frame);
+  near(edited.paint.zoom, 4 / 3);
+  near(edited.imageWidth, 50);
+  near(edited.imageHeight, 80);
   photo.edit.degrees = 0;
   assert.equal(edited.rotation, 107.5);
 });
