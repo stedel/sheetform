@@ -1,0 +1,340 @@
+import { fitPictureToPage, planGrid } from './layout.js';
+import { drawPage, exportPdf, exportJpgs } from './render.js';
+import { readPhotoDetails } from './photo-details.js';
+
+const $ = (id) => document.getElementById(id);
+const elements = {
+  pagePreset: $('pagePreset'), pageWidth: $('pageWidth'), pageHeight: $('pageHeight'), swapPageSize: $('swapPageSize'),
+  picturePreset: $('picturePreset'),
+  pictureWidth: $('pictureWidth'), pictureHeight: $('pictureHeight'), margin: $('margin'),
+  fitKeepText: $('fitKeepText'), fitRemoveText: $('fitRemoveText'),
+  padding: $('padding'), gap: $('gap'), collectionText: $('collectionText'), guides: $('guides'),
+  showPhotoDetails: $('showPhotoDetails'), omittedCaptionsNote: $('omittedCaptionsNote'),
+  autoRotate: $('autoRotate'), fileInput: $('fileInput'), folderInput: $('folderInput'),
+  uploadZone: $('uploadZone'), uploadSummary: $('uploadSummary'), imageCount: $('imageCount'),
+  imageNames: $('imageNames'), clearImages: $('clearImages'), statusMessage: $('statusMessage'),
+  previewStage: $('previewStage'), pageCanvas: $('pageCanvas'), emptyPreview: $('emptyPreview'),
+  pageDimensions: $('pageDimensions'), pageCount: $('pageCount'), prevPage: $('prevPage'),
+   nextPage: $('nextPage'), exportButton: $('exportButton'), exportJpgButton: $('exportJpgButton'), progressWrap: $('progressWrap'),
+  progressBar: $('progressBar'), progressLabel: $('progressLabel'), previewStatus: $('previewStatus'),
+};
+
+let images = [];
+let plan = null;
+let currentPage = 0;
+let isExporting = false;
+let loadSequence = 0;
+
+const pagePresets = {
+  a4: { width: 210, height: 297, name: 'A4' },
+  a3: { width: 297, height: 420, name: 'A3' },
+  photo: { width: 100, height: 150, name: 'PHOTO PAPER' },
+};
+const picturePresets = ['65x90', '90x130', '90x160', '100x100', '100x150', '130x180', '150x200', '200x250', '210x297'];
+
+function showStatus(message = '', kind = '') {
+  elements.statusMessage.textContent = message;
+  elements.statusMessage.className = `status-message${kind ? ` ${kind}` : ''}`;
+}
+
+function readSettings() {
+  const number = (input) => Number(input.value);
+  return {
+    pageWidth: number(elements.pageWidth),
+    pageHeight: number(elements.pageHeight),
+    pictureWidth: number(elements.pictureWidth),
+    pictureHeight: number(elements.pictureHeight),
+    margin: number(elements.margin),
+    padding: number(elements.padding),
+    gap: number(elements.gap),
+    collectionText: elements.collectionText.value.trim(),
+    guides: elements.guides.checked,
+    autoRotate: elements.autoRotate.checked,
+    showPhotoDetails: elements.showPhotoDetails.checked,
+  };
+}
+
+function updatePhotoDetailsAvailability() {
+  const hasSpace = Number(elements.margin.value) > 0 || Number(elements.padding.value) > 0;
+  elements.showPhotoDetails.disabled = !hasSpace;
+  elements.showPhotoDetails.closest('.check-option').classList.toggle('is-disabled', !hasSpace);
+}
+
+function updateOmittedCaptionsNote() {
+  const omitted = plan?.omittedCaptions || 0;
+  const showNote = elements.showPhotoDetails.checked && omitted > 0;
+  elements.omittedCaptionsNote.hidden = !showNote;
+  elements.omittedCaptionsNote.textContent = showNote
+    ? `${omitted} picture${omitted === 1 ? '' : 's'} won't have details shown. Increase picture padding or spacing to make room.`
+    : '';
+}
+
+function fitPaperToStage() {
+  if (!plan) return;
+  const stage = elements.previewStage.getBoundingClientRect();
+  const scale = Math.min((stage.width - 48) / plan.pageWidth, (stage.height - 48) / plan.pageHeight);
+  if (scale > 0) {
+    const paper = elements.pageCanvas.parentElement;
+    paper.style.width = `${plan.pageWidth * scale}px`;
+    paper.style.height = `${plan.pageHeight * scale}px`;
+  }
+}
+
+function renderCurrentPage() {
+  const page = plan?.pages[currentPage];
+  const count = plan?.pages.length || 0;
+  elements.pageCount.innerHTML = count
+    ? `PAGE <b>${currentPage + 1}</b> OF <b>${count}</b>`
+    : 'PAGE <b>—</b> OF <b>—</b>';
+  elements.prevPage.disabled = !count || currentPage === 0;
+  elements.nextPage.disabled = !count || currentPage >= count - 1;
+  elements.previewStatus.textContent = count ? `${count} ${count === 1 ? 'PAGE' : 'PAGES'} IN YOUR GRID` : 'YOUR PAGE PREVIEW';
+  elements.previewStage.classList.toggle('has-page', Boolean(page));
+  let previewError = '';
+  if (page) {
+    try {
+      fitPaperToStage();
+      drawPage(elements.pageCanvas, plan, currentPage, { dpi: 120 });
+    } catch (error) {
+      elements.previewStage.classList.remove('has-page');
+      previewError = error.message || 'This page could not be previewed.';
+    }
+  }
+    const exportDisabled = !count || isExporting || !page || Boolean(previewError);
+    elements.exportButton.disabled = exportDisabled;
+    elements.exportJpgButton.disabled = exportDisabled;
+  if (previewError) showStatus(previewError, 'error');
+  return previewError;
+}
+
+function refreshPlan() {
+  updatePhotoDetailsAvailability();
+  try {
+    plan = planGrid(images, readSettings());
+    updateOmittedCaptionsNote();
+    if (currentPage >= plan.pages.length) currentPage = Math.max(0, plan.pages.length - 1);
+    const presetName = pagePresets[elements.pagePreset.value]?.name ?? 'CUSTOM';
+    elements.pageDimensions.textContent = `${presetName} · ${plan.pageWidth} × ${plan.pageHeight} mm`;
+    elements.pageCanvas.parentElement.style.aspectRatio = `${plan.pageWidth} / ${plan.pageHeight}`;
+    const previewError = renderCurrentPage();
+    if (!previewError && images.length && plan.pages.length) showStatus(`${images.length} picture${images.length === 1 ? '' : 's'} arranged across ${plan.pages.length} page${plan.pages.length === 1 ? '' : 's'}.`, 'success');
+    else if (!images.length) showStatus('');
+    return previewError;
+  } catch (error) {
+    plan = null;
+    updateOmittedCaptionsNote();
+    renderCurrentPage();
+    showStatus(error.message || 'Check your page and picture sizes.', 'error');
+  }
+}
+
+function setPreset(value) {
+  const preset = pagePresets[value];
+  if (preset) {
+    elements.pageWidth.value = String(preset.width);
+    elements.pageHeight.value = String(preset.height);
+  }
+  refreshPlan();
+}
+
+function syncPresetFromDimensions() {
+  const w = Number(elements.pageWidth.value);
+  const h = Number(elements.pageHeight.value);
+  const match = Object.entries(pagePresets).find(([, { width, height }]) =>
+    (w === width && h === height) || (w === height && h === width));
+  elements.pagePreset.value = match?.[0] ?? 'custom';
+}
+
+function setPicturePreset(value) {
+  if (value !== 'custom') {
+    const [width, height] = value.split('x');
+    elements.pictureWidth.value = width;
+    elements.pictureHeight.value = height;
+  }
+  refreshPlan();
+}
+
+function syncPicturePresetFromDimensions() {
+  const value = `${Number(elements.pictureWidth.value)}x${Number(elements.pictureHeight.value)}`;
+  elements.picturePreset.value = picturePresets.includes(value) ? value : 'custom';
+}
+
+function fitPicture(keepText) {
+  try {
+    const dimensions = fitPictureToPage(readSettings(), { keepText });
+    elements.pictureWidth.value = String(dimensions.pictureWidth);
+    elements.pictureHeight.value = String(dimensions.pictureHeight);
+    if (!keepText) {
+      elements.collectionText.value = '';
+      elements.showPhotoDetails.checked = false;
+    }
+    syncPicturePresetFromDimensions();
+    const planError = refreshPlan();
+    if (planError === '') {
+      showStatus(keepText
+        ? 'Picture box fitted to the printable area. Your collection text and picture details are unchanged; photos keep their proportions.'
+        : 'Picture box fitted to the printable area. Collection text cleared and picture details turned off; photos keep their proportions.', 'success');
+    }
+  } catch (error) {
+    showStatus(error.message || 'The picture box could not be fitted to this page.', 'error');
+  }
+}
+
+async function decodeFile(file) {
+  const source = URL.createObjectURL(file);
+  const image = new Image();
+  image.decoding = 'async';
+  image.src = source;
+  try {
+    await image.decode();
+    const width = image.naturalWidth;
+    const height = image.naturalHeight;
+    URL.revokeObjectURL(source);
+    let details;
+    try {
+      details = await readPhotoDetails(file);
+    } catch {
+      details = { title: '', date: '', time: '', fromExif: false };
+    }
+    return {
+      source: image,
+      width,
+      height,
+      name: file.webkitRelativePath || file.name,
+      details: {
+        title: details?.title || file.name,
+        date: details?.date || '',
+        time: details?.time || '',
+        fromExif: Boolean(details?.fromExif),
+      },
+    };
+  } catch (error) {
+    URL.revokeObjectURL(source);
+    throw new Error(`${file.name} could not be opened as an image.`);
+  }
+}
+
+async function loadFiles(fileList) {
+  const sequence = ++loadSequence;
+  const isImageFile = (file) => file.type.startsWith('image/') || /\.(?:avif|bmp|gif|jpe?g|png|tiff?|webp)$/i.test(file.name);
+  const selected = [...fileList].filter(isImageFile)
+    .sort((left, right) => (left.webkitRelativePath || left.name).localeCompare(right.webkitRelativePath || right.name, undefined, { numeric: true, sensitivity: 'base' }));
+  if (!selected.length) {
+    showStatus('No picture files found. Try JPG, PNG or WebP images.', 'error');
+    return;
+  }
+  showStatus(`Opening ${selected.length} picture${selected.length === 1 ? '' : 's'}…`);
+  const results = await Promise.allSettled(selected.map(decodeFile));
+  if (sequence !== loadSequence) return;
+  const decoded = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+  const failed = results.filter((result) => result.status === 'rejected');
+  images = decoded;
+  currentPage = 0;
+  elements.uploadSummary.hidden = !images.length;
+  elements.imageCount.textContent = String(images.length);
+  elements.imageNames.textContent = images.length === 1 ? images[0].name.split('/').pop() : `${images[0]?.name.split('/').pop() || ''}${images.length > 1 ? ` + ${images.length - 1} more` : ''}`;
+  const previewError = refreshPlan();
+  if (previewError) {
+    elements.fileInput.value = '';
+    elements.folderInput.value = '';
+    return;
+  }
+  if (failed.length) showStatus(`${decoded.length} opened; ${failed.length} file${failed.length === 1 ? '' : 's'} could not be read.`, 'error');
+  if (!decoded.length) showStatus('Those files could not be opened. Please choose image files and try again.', 'error');
+  elements.fileInput.value = '';
+  elements.folderInput.value = '';
+}
+
+function clearImages() {
+  ++loadSequence;
+  images = [];
+  currentPage = 0;
+  elements.uploadSummary.hidden = true;
+  elements.fileInput.value = '';
+  elements.folderInput.value = '';
+  refreshPlan();
+}
+
+elements.pagePreset.addEventListener('change', () => setPreset(elements.pagePreset.value));
+elements.swapPageSize.addEventListener('click', () => {
+  const { pageWidth, pageHeight } = elements;
+  [pageWidth.value, pageHeight.value] = [pageHeight.value, pageWidth.value];
+  syncPresetFromDimensions();
+  refreshPlan();
+});
+elements.picturePreset.addEventListener('change', () => setPicturePreset(elements.picturePreset.value));
+elements.fitKeepText.addEventListener('click', () => fitPicture(true));
+elements.fitRemoveText.addEventListener('click', () => fitPicture(false));
+[elements.pageWidth, elements.pageHeight].forEach((input) => input.addEventListener('input', () => {
+  syncPresetFromDimensions();
+  refreshPlan();
+}));
+[elements.pictureWidth, elements.pictureHeight].forEach((input) => input.addEventListener('input', () => {
+  syncPicturePresetFromDimensions();
+  refreshPlan();
+}));
+[elements.margin, elements.padding, elements.gap].forEach((input) => input.addEventListener('input', refreshPlan));
+elements.collectionText.addEventListener('input', refreshPlan);
+[elements.guides, elements.autoRotate, elements.showPhotoDetails].forEach((input) => input.addEventListener('change', refreshPlan));
+elements.fileInput.addEventListener('change', (event) => loadFiles(event.target.files));
+elements.folderInput.addEventListener('change', (event) => loadFiles(event.target.files));
+elements.clearImages.addEventListener('click', clearImages);
+elements.prevPage.addEventListener('click', () => { if (currentPage > 0) { currentPage -= 1; renderCurrentPage(); } });
+elements.nextPage.addEventListener('click', () => { if (plan && currentPage < plan.pages.length - 1) { currentPage += 1; renderCurrentPage(); } });
+window.addEventListener('resize', fitPaperToStage);
+
+elements.uploadZone.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  elements.uploadZone.classList.add('is-over');
+});
+elements.uploadZone.addEventListener('dragleave', (event) => {
+  if (!elements.uploadZone.contains(event.relatedTarget)) elements.uploadZone.classList.remove('is-over');
+});
+elements.uploadZone.addEventListener('drop', (event) => {
+  event.preventDefault();
+  elements.uploadZone.classList.remove('is-over');
+  loadFiles(event.dataTransfer.files);
+});
+
+async function exportGrid(format) {
+  if (!plan?.pages.length || isExporting) return;
+  isExporting = true;
+  elements.progressWrap.hidden = false;
+  elements.progressBar.style.width = '0%';
+  elements.progressLabel.textContent = 'Preparing your pages…';
+  renderCurrentPage();
+  const isJpg = format === 'jpg';
+  showStatus(isJpg ? 'Making your JPG pages…' : 'Making your print-ready PDF…');
+  try {
+    const exporter = isJpg ? exportJpgs : exportPdf;
+    const blob = await exporter(plan, {
+      dpi: 300,
+      onProgress(completed, total) {
+        const percent = total ? Math.round((completed / total) * 100) : 0;
+        elements.progressBar.style.width = `${percent}%`;
+        elements.progressLabel.textContent = `Building page ${completed} of ${total} · ${percent}%`;
+      },
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = isJpg ? 'sheetform-jpg-pages.zip' : 'sheetform-grid.pdf';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    elements.progressLabel.textContent = isJpg ? 'Your JPG pages are ready.' : 'Your PDF is ready.';
+    showStatus(isJpg ? 'JPG pages downloaded as a ZIP. Happy printing!' : 'PDF downloaded. Happy printing!', 'success');
+  } catch (error) {
+    elements.progressWrap.hidden = true;
+    showStatus(error.message || `The ${isJpg ? 'JPG pages' : 'PDF'} could not be created. Please try again.`, 'error');
+  } finally {
+    isExporting = false;
+    renderCurrentPage();
+  }
+}
+
+elements.exportButton.addEventListener('click', () => exportGrid('pdf'));
+elements.exportJpgButton.addEventListener('click', () => exportGrid('jpg'));
+
+refreshPlan();

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f1e9" />
+    <title>Sheetform — picture grid PDF</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="wordmark" href="#top" aria-label="Sheetform home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>sheetform</a>
+      <div class="topbar-note"><span class="local-dot" aria-hidden="true"></span>Everything stays on your device</div>
+      <a class="quiet-link" href="#settings">How it works <span aria-hidden="true">↘</span></a>
+    </header>
+
+    <main id="top">
+      <section class="intro" aria-labelledby="page-title">
+        <div class="intro-copy">
+          <p class="eyebrow"><span>01</span> &nbsp; PRINT, YOUR WAY</p>
+          <h1 id="page-title">A little order<br /><em>for your images.</em></h1>
+          <p class="intro-text">Arrange a folder of pictures into a print-ready grid. Set your paper, check the page, then take it to PDF.</p>
+        </div>
+        <div class="intro-stamp" aria-hidden="true"><span>MADE FOR<br />THE PRINT<br />DRAWER</span><b>✳</b></div>
+      </section>
+
+      <section class="workspace" aria-label="PDF grid maker">
+        <aside class="settings-panel" id="settings">
+          <div class="panel-heading"><div><span class="step-number">01</span><h2>Set up your sheet</h2></div><span class="unit-tag">ALL SIZES IN MM</span></div>
+
+          <div class="form-section">
+            <label class="field-label" for="pagePreset">Page size</label>
+            <select id="pagePreset" class="select-control">
+              <option value="a4">DIN A4 · 210 × 297 mm</option>
+              <option value="a3">DIN A3 · 297 × 420 mm</option>
+              <option value="photo">Photo paper · 100 × 150 mm</option>
+              <option value="custom">Custom size</option>
+            </select>
+            <div class="dimension-row">
+              <label class="number-field"><span>Width</span><span class="input-with-unit"><input id="pageWidth" type="number" min="1" max="5000" step="any" value="210" inputmode="decimal" /><b>mm</b></span></label>
+              <button id="swapPageSize" type="button" class="button button-light swap-page-size" aria-label="Swap page width and height" title="Swap portrait and landscape"><span aria-hidden="true">⇄</span></button>
+              <label class="number-field"><span>Height</span><span class="input-with-unit"><input id="pageHeight" type="number" min="1" max="5000" step="any" value="297" inputmode="decimal" /><b>mm</b></span></label>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label" for="picturePreset">Picture size <span class="label-note">the space each picture gets</span></label>
+            <select id="picturePreset" class="select-control">
+              <option value="65x90" selected>65 × 90 mm</option>
+              <option value="90x130">90 × 130 mm</option>
+              <option value="90x160">90 × 160 mm</option>
+              <option value="100x100">100 × 100 mm</option>
+              <option value="100x150">100 × 150 mm</option>
+              <option value="130x180">130 × 180 mm</option>
+              <option value="150x200">150 × 200 mm</option>
+              <option value="200x250">200 × 250 mm</option>
+              <option value="210x297">210 × 297 mm</option>
+              <option value="custom">Custom size</option>
+            </select>
+            <div class="dimension-row">
+              <label class="number-field"><span>Width</span><span class="input-with-unit"><input id="pictureWidth" type="number" min="1" max="5000" step="any" value="65" inputmode="decimal" /><b>mm</b></span></label>
+              <span class="dimension-cross" aria-hidden="true">×</span>
+              <label class="number-field"><span>Height</span><span class="input-with-unit"><input id="pictureHeight" type="number" min="1" max="5000" step="any" value="90" inputmode="decimal" /><b>mm</b></span></label>
+            </div>
+            <div class="fit-actions" aria-label="Fit picture box to page">
+              <button type="button" class="button button-light" id="fitKeepText">Fit to page · keep text</button>
+              <button type="button" class="button button-light" id="fitRemoveText">Fit to page · remove text</button>
+            </div>
+            <p class="fit-note">Fills the printable area. Photos keep their proportions and never stretch. Keep leaves your collection text and picture details unchanged; remove clears the collection text and turns picture details off.</p>
+          </div>
+
+          <div class="form-section compact-fields">
+            <label class="number-field"><span>Page margin</span><span class="input-with-unit"><input id="margin" type="number" min="0" max="5000" step="any" value="3" inputmode="decimal" /><b>mm</b></span></label>
+            <label class="number-field"><span>Picture padding</span><span class="input-with-unit"><input id="padding" type="number" min="0" max="5000" step="any" value="2" inputmode="decimal" /><b>mm</b></span></label>
+            <label class="number-field"><span>Space between</span><span class="input-with-unit"><input id="gap" type="number" min="0" max="5000" step="any" value="2" inputmode="decimal" /><b>mm</b></span></label>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label" for="collectionText">Collection text <span class="label-note">optional</span></label>
+            <input id="collectionText" class="text-control" type="text" maxlength="120" placeholder="e.g. Summer collection · 2026" />
+            <span class="label-note collection-help">Prints at the top of every page without moving the pictures.</span>
+          </div>
+
+          <div class="options-row">
+            <label class="check-option"><input id="guides" type="checkbox" checked /><span class="fake-check" aria-hidden="true"></span><span><b>Cut guidelines</b><small>Crop marks that meet the photo corners</small></span></label>
+            <label class="check-option"><input id="autoRotate" type="checkbox" checked /><span class="fake-check" aria-hidden="true"></span><span><b>Rotate to fit</b><small>Turns photos 90°; swaps box layout if more fit. Never mirrors.</small></span></label>
+          </div>
+
+          <div class="details-option">
+            <label class="check-option"><input id="showPhotoDetails" type="checkbox" checked /><span class="fake-check" aria-hidden="true"></span><span><b>Show picture details</b><small>Uses the filename and oldest available EXIF date and time. A (?) marks dates from the file’s last-modified time, not EXIF. Browsers don't expose creation dates. Requires picture padding or page margin.</small></span></label>
+            <p class="caption-note" id="omittedCaptionsNote" aria-live="polite" hidden></p>
+          </div>
+
+          <div class="upload-block" id="uploadZone">
+            <div class="upload-symbol" aria-hidden="true">↥</div>
+            <div class="upload-copy"><strong>Bring in your pictures</strong><span>JPG, PNG, WebP and more</span></div>
+            <div class="upload-actions">
+              <label class="button button-dark" for="fileInput">Choose pictures</label>
+              <label class="button button-light" for="folderInput">Choose a folder</label>
+              <input id="fileInput" class="visually-hidden" type="file" accept="image/*" multiple />
+              <input id="folderInput" class="visually-hidden" type="file" accept="image/*" multiple webkitdirectory directory />
+            </div>
+            <p class="drop-hint">or drop images anywhere in this box</p>
+          </div>
+
+          <div class="upload-summary" id="uploadSummary" hidden>
+            <div class="summary-copy"><span class="summary-count" id="imageCount">0</span><span><b>pictures ready</b><small id="imageNames">Your selected images</small></span></div>
+            <button type="button" class="text-button" id="clearImages">Remove all</button>
+          </div>
+          <p class="status-message" id="statusMessage" role="status" aria-live="polite"></p>
+        </aside>
+
+        <section class="preview-panel" aria-labelledby="preview-title">
+          <div class="preview-topline"><div><span class="step-number">02</span><h2 id="preview-title">Take a look</h2></div><span class="preview-status" id="previewStatus">YOUR PAGE PREVIEW</span></div>
+          <div class="preview-stage" id="previewStage">
+            <div class="paper-wrap" id="paperWrap">
+              <canvas id="pageCanvas" aria-label="Preview of the current PDF page"></canvas>
+            </div>
+            <div class="empty-preview" id="emptyPreview">
+              <div class="empty-art" aria-hidden="true"><span></span><span></span><span></span><b>+</b></div>
+              <h3>Your page is waiting.</h3>
+              <p>Choose a folder or a few pictures<br />to see your print grid here.</p>
+            </div>
+            <div class="stage-caption"><span class="stage-dot"></span><span id="pageDimensions">A4 · 210 × 297 mm</span></div>
+          </div>
+          <div class="preview-controls">
+            <div class="page-nav">
+              <button type="button" class="nav-button" id="prevPage" aria-label="Previous page" disabled>←</button>
+              <span class="page-count" id="pageCount">PAGE <b>—</b> OF <b>—</b></span>
+              <button type="button" class="nav-button" id="nextPage" aria-label="Next page" disabled>→</button>
+            </div>
+            <div class="export-actions" aria-label="Export your grid">
+              <button type="button" class="button export-button" id="exportButton" disabled><span>Make my PDF</span><span aria-hidden="true">↗</span></button>
+              <button type="button" class="button export-button export-jpg-button" id="exportJpgButton" disabled><span>JPG pages · ZIP</span><span aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+          <p class="export-note">PDF or a ZIP with one JPG per page · up to 300 dpi · made right here in your browser</p>
+          <div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><span id="progressBar"></span></div><span id="progressLabel">Preparing your pages…</span></div>
+        </section>
+      </section>
+
+      <footer class="page-footer"><span>GOOD PRINTS, GOOD DAYS.</span><span>Sheetform <i>✳</i> A small tool for making things tangible.</span></footer>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
