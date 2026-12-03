@@ -105,3 +105,48 @@ h2{font-size:17px}
   .export-actions .export-button{width:100%;flex:auto}
   .preview-controls{gap:10px}
 }
+
+/* In-place picture editing lives over the actual page, so every hit area follows
+   the printed frame rather than the browser's responsive preview dimensions. */
+.paper-wrap{position:relative}
+.photo-overlay{position:absolute;inset:0;pointer-events:none;z-index:2}
+.photo-hit-area{position:absolute;display:block;margin:0;padding:0;border:1px solid transparent;border-radius:1px;background:transparent;appearance:none;pointer-events:auto;cursor:grab;touch-action:none;outline:none;transition:border-color .15s,background-color .15s,box-shadow .15s}
+.photo-hit-area:hover{border-color:rgba(130,149,75,.75);background:rgba(216,243,106,.08)}
+.photo-hit-area:focus-visible{border-color:#819746;box-shadow:0 0 0 2px rgba(129,151,70,.4);z-index:1}
+.photo-hit-area.is-selected{border:1px solid #71873d;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 0 0 1px rgba(113,135,61,.38);background:rgba(216,243,106,.035);z-index:1}
+.photo-hit-area.is-selected:active{cursor:grabbing}
+.photo-overlay.crop-mode .photo-hit-area.is-selected{cursor:crosshair}
+.crop-window{position:absolute;display:block;border:1.5px dashed #d66e49;background:rgba(231,120,75,.12);box-shadow:0 0 0 9999px rgba(32,39,32,.16);pointer-events:none}
+.crop-window[hidden]{display:none}
+.photo-editor{margin-top:14px;padding:15px 16px 14px;border:1px solid #e0ddd3;background:#f8f7f1;transition:opacity .2s}
+.photo-editor[aria-disabled="true"]{opacity:.72}
+.editor-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.editor-heading>div{display:flex;align-items:center;gap:9px}
+.editor-kicker{font:9px var(--mono);letter-spacing:.1em;color:#8a8b7e}
+.editor-heading h3{margin:0;font:500 16px var(--serif);letter-spacing:-.02em;color:#384032}
+.editor-selection{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#898b81}
+.editor-help{margin:7px 0 11px;font-size:10px;line-height:1.45;color:#85877d}
+.editor-tools{display:flex;align-items:center;gap:6px}
+.editor-mode,.editor-reset{height:30px;padding:0 11px;border:1px solid #dad8cc;background:#fbfaf6;color:#53584c;border-radius:2px;font-size:10px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.editor-mode:hover:not(:disabled),.editor-reset:hover:not(:disabled){border-color:#a6b27e;background:#f1f3e7}
+.editor-mode.is-active{background:#34402c;color:#fff;border-color:#34402c}
+.editor-mode:disabled,.editor-reset:disabled{opacity:.45;cursor:not-allowed}
+.editor-reset{margin-left:auto;color:#a15f45}
+.editor-adjustments{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:12px;padding-top:11px;border-top:1px solid #e7e4da}
+.editor-range{display:block;min-width:0}
+.editor-range>span{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;color:#6d7167;font-size:10px}
+.editor-range>span b{color:#454b3f;font-size:10px;font-weight:600}
+.editor-range output{font:10px var(--mono);color:#72766a}
+.editor-range input[type="range"]{display:block;width:100%;height:15px;margin:0;accent-color:#819746;cursor:pointer}
+.editor-range input:disabled{opacity:.45;cursor:not-allowed}
+.rotation-value{display:flex;align-items:center;gap:3px;color:#797c72;font:10px var(--mono)}
+.rotation-value input{width:53px;height:22px;border:1px solid #dedbd1;background:#fbfaf6;padding:0 4px;color:#444a3e;text-align:right;font:10px var(--mono);outline:none}
+.rotation-value input:focus{border-color:#879951;box-shadow:0 0 0 2px rgba(135,153,81,.12)}
+.rotation-value input:disabled{opacity:.45}
+@media(max-width:680px){
+  .photo-editor{padding:13px 12px}
+  .editor-heading{align-items:flex-start;flex-direction:column;gap:5px}
+  .editor-selection{max-width:100%}
+  .editor-adjustments{gap:12px}
+}
+@media(max-width:390px){.editor-adjustments{grid-template-columns:1fr}.editor-range{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:7px}.editor-range>span{margin:0}}

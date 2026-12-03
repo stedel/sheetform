@@ -11,7 +11,20 @@ function pixelSize(width, height, dpi) {
 }
 
 function drawPhoto(ctx, placement) {
-  const { image, imageX, imageY, imageWidth, imageHeight, rotation } = placement;
+  const { image, imageX, imageY, imageWidth, imageHeight, rotation, paint } = placement;
+  if (paint) {
+    if (!imageWidth || !imageHeight) return;
+    const { centerX, centerY, width, height, crop } = paint;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(crop.x, crop.y, crop.width, crop.height);
+    ctx.clip();
+    ctx.translate(centerX, centerY);
+    ctx.rotate(rotation * Math.PI / 180);
+    ctx.drawImage(image.source, -width / 2, -height / 2, width, height);
+    ctx.restore();
+    return;
+  }
   if (!rotation) {
     ctx.drawImage(image.source, imageX, imageY, imageWidth, imageHeight);
     return;

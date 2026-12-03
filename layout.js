@@ -1,3 +1,5 @@
+import { transformPhoto } from './photo-transform.js';
+
 const tolerance = 1e-8;
 const collectionHeight = 2;
 const captionSideInsets = 1.2;
@@ -30,12 +32,14 @@ function fitImage(image, x, y, width, height, padding, autoRotate) {
   const imageWidth = turned ? image.height * sidewaysScale : image.width * scale;
   const imageHeight = turned ? image.width * sidewaysScale : image.height * scale;
 
-  return {
+  const frame = { x: x + padding, y: y + padding, width: innerWidth, height: innerHeight };
+  const fitted = {
     image, x, y, width, height, rotation: turned ? 90 : 0,
     imageX: x + (width - imageWidth) / 2,
     imageY: y + (height - imageHeight) / 2,
     imageWidth, imageHeight,
   };
+  return { ...fitted, frame, ...(image.edit ? transformPhoto(frame, fitted, image.edit) : {}) };
 }
 
 function fitCaption(cell, above, below, pageHeight, headerEnd, guides) {

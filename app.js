@@ -17,6 +17,10 @@ const elements = {
   pageDimensions: $('pageDimensions'), pageCount: $('pageCount'), prevPage: $('prevPage'),
    nextPage: $('nextPage'), exportButton: $('exportButton'), exportJpgButton: $('exportJpgButton'), progressWrap: $('progressWrap'),
   progressBar: $('progressBar'), progressLabel: $('progressLabel'), previewStatus: $('previewStatus'),
+  photoEditor: $('photoEditor'), photoOverlay: $('photoOverlay'), photoSelection: $('photoSelection'),
+  photoScale: $('photoScale'), photoScaleValue: $('photoScaleValue'), photoRotation: $('photoRotation'),
+  photoRotationSlider: $('photoRotationSlider'), photoMoveMode: $('photoMoveMode'), photoCropMode: $('photoCropMode'),
+  resetPhotoEdit: $('resetPhotoEdit'),
 };
 
 let images = [];
@@ -24,6 +28,13 @@ let plan = null;
 let currentPage = 0;
 let isExporting = false;
 let loadSequence = 0;
+// Keep the selected image object as the editor's identity seam for image actions.
+let selectedImage = null;
+let editorMode = 'move';
+let activeGesture = null;
+let overlaySignature = '';
+const overlayImageIds = new WeakMap();
+let nextOverlayImageId = 1;
 
 const pagePresets = {
   a4: { width: 210, height: 297, name: 'A4' },
@@ -100,11 +111,149 @@ function renderCurrentPage() {
       previewError = error.message || 'This page could not be previewed.';
     }
   }
-    const exportDisabled = !count || isExporting || !page || Boolean(previewError);
-    elements.exportButton.disabled = exportDisabled;
-    elements.exportJpgButton.disabled = exportDisabled;
+  updatePhotoOverlay();
+  const exportDisabled = !count || isExporting || !page || Boolean(previewError);
+  elements.exportButton.disabled = exportDisabled;
+  elements.exportJpgButton.disabled = exportDisabled;
   if (previewError) showStatus(previewError, 'error');
   return previewError;
+}
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const editFor = (image) => image?.edit || {};
+
+function getPlacementFrame(placement) {
+  return placement.frame || { x: placement.x, y: placement.y, width: placement.width, height: placement.height };
+}
+
+function imageId(image) {
+  if (!overlayImageIds.has(image)) overlayImageIds.set(image, nextOverlayImageId++);
+  return overlayImageIds.get(image);
+}
+
+function updatePhotoOverlay() {
+  const placements = plan?.pages[currentPage]?.placements || [];
+  const signature = `${currentPage}|${plan?.pageWidth}|${plan?.pageHeight}|${placements.map((placement) => {
+    const frame = getPlacementFrame(placement);
+    return `${imageId(placement.image)}:${frame.x},${frame.y},${frame.width},${frame.height}`;
+  }).join('|')}`;
+  if (signature !== overlaySignature) {
+    overlaySignature = signature;
+    elements.photoOverlay.replaceChildren(...placements.map((placement, index) => {
+      const frame = getPlacementFrame(placement);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'photo-hit-area';
+      button.dataset.imageId = String(imageId(placement.image));
+      button.setAttribute('aria-label', `Select picture ${index + 1}${placement.image.name ? `, ${placement.image.name.split('/').pop()}` : ''}`);
+      button.style.left = `${frame.x / plan.pageWidth * 100}%`;
+      button.style.top = `${frame.y / plan.pageHeight * 100}%`;
+      button.style.width = `${frame.width / plan.pageWidth * 100}%`;
+      button.style.height = `${frame.height / plan.pageHeight * 100}%`;
+      button._image = placement.image;
+      button._frame = frame;
+      const crop = document.createElement('span');
+      crop.className = 'crop-window';
+      button.append(crop);
+      return button;
+    }));
+  }
+  for (const button of elements.photoOverlay.children) {
+    const image = button._image;
+    const selected = image === selectedImage;
+    button.classList.toggle('is-selected', selected);
+    button.classList.toggle('is-cropping', selected && editorMode === 'crop');
+    const crop = editFor(image).crop;
+    const cropWindow = button.firstElementChild;
+    cropWindow.hidden = !selected || !crop;
+    if (crop) {
+      cropWindow.style.left = `${crop.x * 100}%`;
+      cropWindow.style.top = `${crop.y * 100}%`;
+      cropWindow.style.width = `${crop.width * 100}%`;
+      cropWindow.style.height = `${crop.height * 100}%`;
+    }
+  }
+  syncPhotoEditor();
+}
+
+function syncPhotoEditor() {
+  const enabled = Boolean(selectedImage && plan?.pages[currentPage]?.placements.some(({ image }) => image === selectedImage));
+  if (!enabled) selectedImage = null;
+  const edit = editFor(selectedImage);
+  const scale = clamp(Number(edit.scale) || 1, 0.1, 8);
+  const degrees = Number(edit.degrees) || 0;
+  elements.photoEditor.setAttribute('aria-disabled', String(!enabled));
+  elements.photoSelection.textContent = enabled ? selectedImage.name?.split('/').pop() || 'Picture selected' : 'Choose a picture on the page';
+  [elements.photoScale, elements.photoRotation, elements.photoRotationSlider, elements.photoMoveMode, elements.photoCropMode, elements.resetPhotoEdit].forEach((control) => { control.disabled = !enabled; });
+  elements.photoScale.value = String(scale);
+  elements.photoScaleValue.textContent = `${Math.round(scale * 100)}%`;
+  elements.photoRotation.value = String(degrees);
+  elements.photoRotationSlider.value = String(clamp(degrees, -180, 180));
+  elements.photoMoveMode.classList.toggle('is-active', editorMode === 'move');
+  elements.photoCropMode.classList.toggle('is-active', editorMode === 'crop');
+  elements.photoMoveMode.setAttribute('aria-pressed', String(editorMode === 'move'));
+  elements.photoCropMode.setAttribute('aria-pressed', String(editorMode === 'crop'));
+}
+
+function paintEditedPreview() {
+  if (!plan || !plan.pages[currentPage]) return;
+  // The planner derives the rendered paint geometry from image.edit, so rebuild
+  // the plan before drawing. Overlay children are retained when slot geometry is stable.
+  refreshPlan();
+}
+
+function updateSelectedEdit(patch) {
+  if (!selectedImage) return;
+  const previous = editFor(selectedImage);
+  selectedImage.edit = { ...previous, ...patch };
+  paintEditedPreview();
+}
+
+function setEditorMode(mode) {
+  editorMode = mode;
+  elements.photoOverlay.classList.toggle('crop-mode', mode === 'crop');
+  updatePhotoOverlay();
+}
+
+function pagePoint(event, bounds, pageWidth, pageHeight) {
+  return {
+    x: (event.clientX - bounds.left) / bounds.width * pageWidth,
+    y: (event.clientY - bounds.top) / bounds.height * pageHeight,
+  };
+}
+
+function cropFromGesture(gesture, point) {
+  const left = clamp(Math.min(gesture.start.x, point.x), gesture.frame.x, gesture.frame.x + gesture.frame.width);
+  const top = clamp(Math.min(gesture.start.y, point.y), gesture.frame.y, gesture.frame.y + gesture.frame.height);
+  const right = clamp(Math.max(gesture.start.x, point.x), gesture.frame.x, gesture.frame.x + gesture.frame.width);
+  const bottom = clamp(Math.max(gesture.start.y, point.y), gesture.frame.y, gesture.frame.y + gesture.frame.height);
+  const width = Math.max(0.02, right - left);
+  const height = Math.max(0.02, bottom - top);
+  const x = clamp(left - gesture.frame.x, 0, gesture.frame.width - width);
+  const y = clamp(top - gesture.frame.y, 0, gesture.frame.height - height);
+  return { x: x / gesture.frame.width, y: y / gesture.frame.height, width: Math.min(width, gesture.frame.width) / gesture.frame.width, height: Math.min(height, gesture.frame.height) / gesture.frame.height };
+}
+
+function updatePhotoGesture(gesture, event) {
+  const rawPoint = pagePoint(event, gesture.bounds, gesture.pageWidth, gesture.pageHeight);
+  const point = { x: clamp(rawPoint.x, gesture.frame.x, gesture.frame.x + gesture.frame.width), y: clamp(rawPoint.y, gesture.frame.y, gesture.frame.y + gesture.frame.height) };
+  if (gesture.mode === 'crop') {
+    const widthPx = Math.abs(point.x - gesture.start.x) / gesture.pageWidth * gesture.bounds.width;
+    const heightPx = Math.abs(point.y - gesture.start.y) / gesture.pageHeight * gesture.bounds.height;
+    if (!gesture.started && widthPx >= 5 && heightPx >= 5) gesture.started = true;
+    if (gesture.started) updateSelectedEdit({ crop: cropFromGesture(gesture, point) });
+  } else {
+    const distancePx = Math.hypot(
+      (point.x - gesture.start.x) / gesture.pageWidth * gesture.bounds.width,
+      (point.y - gesture.start.y) / gesture.pageHeight * gesture.bounds.height,
+    );
+    if (!gesture.started && distancePx >= 2) gesture.started = true;
+    if (!gesture.started) return;
+    updateSelectedEdit({
+      offsetX: clamp(gesture.initialOffsetX + (point.x - gesture.start.x) / gesture.frame.width, -1, 1),
+      offsetY: clamp(gesture.initialOffsetY + (point.y - gesture.start.y) / gesture.frame.height, -1, 1),
+    });
+  }
 }
 
 function refreshPlan() {
@@ -282,6 +431,84 @@ elements.clearImages.addEventListener('click', clearImages);
 elements.prevPage.addEventListener('click', () => { if (currentPage > 0) { currentPage -= 1; renderCurrentPage(); } });
 elements.nextPage.addEventListener('click', () => { if (plan && currentPage < plan.pages.length - 1) { currentPage += 1; renderCurrentPage(); } });
 window.addEventListener('resize', fitPaperToStage);
+
+elements.photoOverlay.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  const hitArea = event.target.closest('.photo-hit-area');
+  if (!hitArea || !plan) return;
+  event.preventDefault();
+  selectedImage = hitArea._image;
+  const bounds = elements.photoOverlay.getBoundingClientRect();
+  const frame = { ...hitArea._frame };
+  const rawPoint = pagePoint(event, bounds, plan.pageWidth, plan.pageHeight);
+  const point = { x: clamp(rawPoint.x, frame.x, frame.x + frame.width), y: clamp(rawPoint.y, frame.y, frame.y + frame.height) };
+  activeGesture = {
+    pointerId: event.pointerId,
+    image: selectedImage,
+    mode: editorMode,
+    bounds: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
+    pageWidth: plan.pageWidth,
+    pageHeight: plan.pageHeight,
+    frame,
+    start: point,
+    started: false,
+    initialOffsetX: Number(editFor(selectedImage).offsetX) || 0,
+    initialOffsetY: Number(editFor(selectedImage).offsetY) || 0,
+  };
+  elements.photoOverlay.setPointerCapture(event.pointerId);
+  updatePhotoOverlay();
+});
+
+elements.photoOverlay.addEventListener('pointermove', (event) => {
+  const gesture = activeGesture;
+  if (!gesture || gesture.pointerId !== event.pointerId) return;
+  updatePhotoGesture(gesture, event);
+});
+
+function finishPhotoGesture(event) {
+  if (!activeGesture || activeGesture.pointerId !== event.pointerId) return;
+  updatePhotoGesture(activeGesture, event);
+  activeGesture = null;
+  if (elements.photoOverlay.hasPointerCapture(event.pointerId)) elements.photoOverlay.releasePointerCapture(event.pointerId);
+}
+elements.photoOverlay.addEventListener('pointerup', finishPhotoGesture);
+elements.photoOverlay.addEventListener('pointercancel', finishPhotoGesture);
+elements.photoOverlay.addEventListener('lostpointercapture', (event) => {
+  if (activeGesture?.pointerId === event.pointerId) activeGesture = null;
+});
+elements.photoOverlay.addEventListener('click', (event) => {
+  const hitArea = event.target.closest('.photo-hit-area');
+  if (!hitArea || hitArea._image === selectedImage) return;
+  selectedImage = hitArea._image;
+  updatePhotoOverlay();
+});
+elements.photoMoveMode.addEventListener('click', () => setEditorMode('move'));
+elements.photoCropMode.addEventListener('click', () => setEditorMode('crop'));
+elements.photoScale.addEventListener('input', () => {
+  const scale = clamp(Number(elements.photoScale.value), 0.1, 8);
+  elements.photoScaleValue.textContent = `${Math.round(scale * 100)}%`;
+  updateSelectedEdit({ scale });
+});
+elements.photoRotation.addEventListener('change', () => {
+  const parsedDegrees = Number(elements.photoRotation.value);
+  if (!Number.isFinite(parsedDegrees)) {
+    syncPhotoEditor();
+    return;
+  }
+  const degrees = clamp(parsedDegrees, -3600, 3600);
+  elements.photoRotationSlider.value = String(clamp(degrees, -180, 180));
+  updateSelectedEdit({ degrees });
+});
+elements.photoRotationSlider.addEventListener('input', () => {
+  const degrees = Number(elements.photoRotationSlider.value);
+  elements.photoRotation.value = String(degrees);
+  updateSelectedEdit({ degrees });
+});
+elements.resetPhotoEdit.addEventListener('click', () => {
+  if (!selectedImage) return;
+  delete selectedImage.edit;
+  paintEditedPreview();
+});
 
 elements.uploadZone.addEventListener('dragover', (event) => {
   event.preventDefault();

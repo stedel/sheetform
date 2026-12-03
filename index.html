@@ -115,6 +115,7 @@
           <div class="preview-stage" id="previewStage">
             <div class="paper-wrap" id="paperWrap">
               <canvas id="pageCanvas" aria-label="Preview of the current PDF page"></canvas>
+              <div class="photo-overlay" id="photoOverlay" role="group" aria-label="Select and adjust pictures on the page"></div>
             </div>
             <div class="empty-preview" id="emptyPreview">
               <div class="empty-art" aria-hidden="true"><span></span><span></span><span></span><b>+</b></div>
@@ -123,6 +124,22 @@
             </div>
             <div class="stage-caption"><span class="stage-dot"></span><span id="pageDimensions">A4 · 210 × 297 mm</span></div>
           </div>
+          <section class="photo-editor" id="photoEditor" aria-labelledby="photo-editor-title" aria-disabled="true">
+            <div class="editor-heading">
+              <div><span class="editor-kicker">PICTURE EDIT</span><h3 id="photo-editor-title">Fine-tune a picture</h3></div>
+              <span class="editor-selection" id="photoSelection" aria-live="polite">Choose a picture on the page</span>
+            </div>
+            <p class="editor-help">Select a picture above. Drag to move it, or choose crop to draw a new crop area.</p>
+            <div class="editor-tools" role="group" aria-label="Picture editing mode">
+              <button type="button" class="editor-mode is-active" id="photoMoveMode" aria-pressed="true" disabled>Move</button>
+              <button type="button" class="editor-mode" id="photoCropMode" aria-pressed="false" disabled>Crop</button>
+              <button type="button" class="editor-reset" id="resetPhotoEdit" disabled>Reset picture</button>
+            </div>
+            <div class="editor-adjustments">
+              <label class="editor-range" for="photoScale"><span><b>Size</b><output id="photoScaleValue" for="photoScale">100%</output></span><input id="photoScale" type="range" min="0.1" max="8" step="0.01" value="1" disabled /></label>
+              <label class="editor-range rotation-range" for="photoRotation"><span><b>Turn</b><span class="rotation-value"><input id="photoRotation" type="number" min="-3600" max="3600" step="0.1" value="0" aria-label="Picture rotation in degrees" disabled /><span>°</span></span></span><input id="photoRotationSlider" type="range" min="-180" max="180" step="0.1" value="0" aria-label="Turn picture" disabled /></label>
+            </div>
+          </section>
           <div class="preview-controls">
             <div class="page-nav">
               <button type="button" class="nav-button" id="prevPage" aria-label="Previous page" disabled>←</button>

@@ -3,9 +3,10 @@ const clearance = 0.1;
 
 /** Return crop marks in mm, from blank paper to the actual photo corners. */
 export function cutGuides(page, pageWidth, pageHeight) {
-  const photos = page.placements.map(({ imageX, imageY, imageWidth, imageHeight }) => ({
-    left: imageX, top: imageY, right: imageX + imageWidth, bottom: imageY + imageHeight,
-  }));
+  const photos = page.placements.filter(({ imageWidth, imageHeight }) => imageWidth > 0 && imageHeight > 0)
+    .map(({ imageX, imageY, imageWidth, imageHeight }) => ({
+      left: imageX, top: imageY, right: imageX + imageWidth, bottom: imageY + imageHeight,
+    }));
   const obstacles = [...photos, ...(page.captions ?? []).map(({ x, y, width, height }) => ({
     left: x, top: y, right: x + width, bottom: y + height,
   }))];
