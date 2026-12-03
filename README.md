@@ -21,6 +21,8 @@ Open the local URL printed by Vite (usually `http://localhost:5173`).
 
 Select a photo in the preview to edit it. Drag in **Move** mode to reposition it, or use the **Size** and **Turn** sliders to resize or rotate it. You can enter an exact angle in degrees relative to the automatic orientation. In **Crop** mode, drag a rectangle to keep only what's inside. Edits stay inside the photo's padded grid cell and carry through to both export formats. **Reset picture** restores the original fit without changing the source file.
 
+To skip a photo, select it and choose **Exclude from output**. Excluded photos move to preview-only pages after the printable pages and are left out of both PDF and JPG export. Use the excluded-photos shortcut or the page arrows to find them. Select one and choose **Restore to output** to put it back in its original order with its edits intact.
+
 Both formats use the previewed layout. Pages are rasterized at up to 300 dpi; very large sheets use a lower resolution. Use the PDF for exact physical page dimensions and print at **Actual size / 100%**, not **Fit to page**. Leave enough margin for your printer's non-printable edges.
 
 ## Checks and build

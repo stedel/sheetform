@@ -167,3 +167,17 @@ export function planGrid(images, settings) {
   }
   return { pageWidth, pageHeight, rows, columns, cellWidth, cellHeight, pages, guides, omittedCaptions };
 }
+
+/** Pack included images for export and append excluded images only to the preview. */
+export function planOutput(images, settings) {
+  const included = [];
+  const excluded = [];
+  for (const image of images) (image.excluded ? excluded : included).push(image);
+
+  const output = planGrid(included, settings);
+  if (!excluded.length) return { output, preview: output, excludedCount: 0 };
+
+  const holdingPages = planGrid(excluded, settings).pages.map(page => ({ ...page, excluded: true }));
+  const preview = { ...output, pages: [...output.pages, ...holdingPages] };
+  return { output, preview, excludedCount: excluded.length };
+}

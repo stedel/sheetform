@@ -116,6 +116,7 @@
             <div class="paper-wrap" id="paperWrap">
               <canvas id="pageCanvas" aria-label="Preview of the current PDF page"></canvas>
               <div class="photo-overlay" id="photoOverlay" role="group" aria-label="Select and adjust pictures on the page"></div>
+              <div class="page-kind-badge" id="pageKindBadge" hidden>REVIEW ONLY · NOT IN OUTPUT</div>
             </div>
             <div class="empty-preview" id="emptyPreview">
               <div class="empty-art" aria-hidden="true"><span></span><span></span><span></span><b>+</b></div>
@@ -133,6 +134,7 @@
             <div class="editor-tools" role="group" aria-label="Picture editing mode">
               <button type="button" class="editor-mode is-active" id="photoMoveMode" aria-pressed="true" disabled>Move</button>
               <button type="button" class="editor-mode" id="photoCropMode" aria-pressed="false" disabled>Crop</button>
+              <button type="button" class="editor-output-toggle" id="togglePhotoOutput" aria-pressed="false" disabled>Exclude from output</button>
               <button type="button" class="editor-reset" id="resetPhotoEdit" disabled>Reset picture</button>
             </div>
             <div class="editor-adjustments">
@@ -145,12 +147,14 @@
               <button type="button" class="nav-button" id="prevPage" aria-label="Previous page" disabled>←</button>
               <span class="page-count" id="pageCount">PAGE <b>—</b> OF <b>—</b></span>
               <button type="button" class="nav-button" id="nextPage" aria-label="Next page" disabled>→</button>
+              <button type="button" class="review-excluded-button" id="jumpToExcluded" hidden>Review excluded</button>
             </div>
             <div class="export-actions" aria-label="Export your grid">
               <button type="button" class="button export-button" id="exportButton" disabled><span>Make my PDF</span><span aria-hidden="true">↗</span></button>
               <button type="button" class="button export-button export-jpg-button" id="exportJpgButton" disabled><span>JPG pages · ZIP</span><span aria-hidden="true">↗</span></button>
             </div>
           </div>
+          <p class="exclusion-guidance" id="exclusionGuidance" hidden></p>
           <p class="export-note">PDF or a ZIP with one JPG per page · up to 300 dpi · made right here in your browser</p>
           <div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><span id="progressBar"></span></div><span id="progressLabel">Preparing your pages…</span></div>
         </section>

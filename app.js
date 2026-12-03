@@ -1,4 +1,4 @@
-import { fitPictureToPage, planGrid } from './layout.js';
+import { fitPictureToPage, planOutput } from './layout.js';
 import { drawPage, exportPdf, exportJpgs } from './render.js';
 import { readPhotoDetails } from './photo-details.js';
 
@@ -20,11 +20,13 @@ const elements = {
   photoEditor: $('photoEditor'), photoOverlay: $('photoOverlay'), photoSelection: $('photoSelection'),
   photoScale: $('photoScale'), photoScaleValue: $('photoScaleValue'), photoRotation: $('photoRotation'),
   photoRotationSlider: $('photoRotationSlider'), photoMoveMode: $('photoMoveMode'), photoCropMode: $('photoCropMode'),
-  resetPhotoEdit: $('resetPhotoEdit'),
+  resetPhotoEdit: $('resetPhotoEdit'), togglePhotoOutput: $('togglePhotoOutput'), pageKindBadge: $('pageKindBadge'),
+  jumpToExcluded: $('jumpToExcluded'), exclusionGuidance: $('exclusionGuidance'),
 };
 
 let images = [];
 let plan = null;
+let outputPlan = null;
 let currentPage = 0;
 let isExporting = false;
 let loadSequence = 0;
@@ -72,12 +74,33 @@ function updatePhotoDetailsAvailability() {
 }
 
 function updateOmittedCaptionsNote() {
-  const omitted = plan?.omittedCaptions || 0;
+  const omitted = outputPlan?.omittedCaptions || 0;
   const showNote = elements.showPhotoDetails.checked && omitted > 0;
   elements.omittedCaptionsNote.hidden = !showNote;
   elements.omittedCaptionsNote.textContent = showNote
     ? `${omitted} picture${omitted === 1 ? '' : 's'} won't have details shown. Increase picture padding or spacing to make room.`
     : '';
+}
+
+function excludedPageIndexes() {
+  return (plan?.pages || []).flatMap((page, index) => page.excluded ? [index] : []);
+}
+
+function updateExclusionGuidance() {
+  const excludedCount = images.filter((image) => image.excluded).length;
+  const printableCount = images.length - excludedCount;
+  const excludedPages = excludedPageIndexes();
+  elements.jumpToExcluded.hidden = excludedCount === 0 || excludedPages.length === 0;
+  elements.jumpToExcluded.textContent = `Review excluded · ${excludedCount}`;
+  elements.pageKindBadge.hidden = !plan?.pages[currentPage]?.excluded;
+  elements.exclusionGuidance.hidden = excludedCount === 0;
+  if (!excludedCount) {
+    elements.exclusionGuidance.textContent = '';
+  } else if (!printableCount) {
+    elements.exclusionGuidance.textContent = `All ${excludedCount} picture${excludedCount === 1 ? ' is' : 's are'} excluded. Restore a picture on the review page${excludedPages.length === 1 ? '' : 's'} to enable PDF and JPG export.`;
+  } else {
+    elements.exclusionGuidance.textContent = `${excludedCount} picture${excludedCount === 1 ? ' is' : 's are'} excluded from PDF and JPG output. Review excluded pages to restore them; they stay in your original picture order.`;
+  }
 }
 
 function fitPaperToStage() {
@@ -94,12 +117,15 @@ function fitPaperToStage() {
 function renderCurrentPage() {
   const page = plan?.pages[currentPage];
   const count = plan?.pages.length || 0;
+  const pageIsExcluded = Boolean(page?.excluded);
   elements.pageCount.innerHTML = count
-    ? `PAGE <b>${currentPage + 1}</b> OF <b>${count}</b>`
+    ? `PAGE <b>${currentPage + 1}</b> OF <b>${count}</b>${pageIsExcluded ? ' <span class="page-count-kind">· EXCLUDED</span>' : ''}`
     : 'PAGE <b>—</b> OF <b>—</b>';
   elements.prevPage.disabled = !count || currentPage === 0;
   elements.nextPage.disabled = !count || currentPage >= count - 1;
-  elements.previewStatus.textContent = count ? `${count} ${count === 1 ? 'PAGE' : 'PAGES'} IN YOUR GRID` : 'YOUR PAGE PREVIEW';
+  elements.previewStatus.textContent = pageIsExcluded
+    ? 'EXCLUDED PICTURES · PREVIEW ONLY'
+    : outputPlan?.pages.length ? `${outputPlan.pages.length} PRINTABLE ${outputPlan.pages.length === 1 ? 'PAGE' : 'PAGES'}` : 'YOUR PAGE PREVIEW';
   elements.previewStage.classList.toggle('has-page', Boolean(page));
   let previewError = '';
   if (page) {
@@ -111,8 +137,9 @@ function renderCurrentPage() {
       previewError = error.message || 'This page could not be previewed.';
     }
   }
+  updateExclusionGuidance();
   updatePhotoOverlay();
-  const exportDisabled = !count || isExporting || !page || Boolean(previewError);
+  const exportDisabled = !outputPlan?.pages.length || isExporting || !page || Boolean(previewError);
   elements.exportButton.disabled = exportDisabled;
   elements.exportJpgButton.disabled = exportDisabled;
   if (previewError) showStatus(previewError, 'error');
@@ -178,13 +205,17 @@ function updatePhotoOverlay() {
 
 function syncPhotoEditor() {
   const enabled = Boolean(selectedImage && plan?.pages[currentPage]?.placements.some(({ image }) => image === selectedImage));
-  if (!enabled) selectedImage = null;
   const edit = editFor(selectedImage);
   const scale = clamp(Number(edit.scale) || 1, 0.1, 8);
   const degrees = Number(edit.degrees) || 0;
-  elements.photoEditor.setAttribute('aria-disabled', String(!enabled));
-  elements.photoSelection.textContent = enabled ? selectedImage.name?.split('/').pop() || 'Picture selected' : 'Choose a picture on the page';
+  elements.photoEditor.setAttribute('aria-disabled', String(!selectedImage));
+  elements.photoSelection.textContent = selectedImage
+    ? `${selectedImage.name?.split('/').pop() || 'Picture selected'}${enabled ? '' : ' · another page'}`
+    : 'Choose a picture on the page';
   [elements.photoScale, elements.photoRotation, elements.photoRotationSlider, elements.photoMoveMode, elements.photoCropMode, elements.resetPhotoEdit].forEach((control) => { control.disabled = !enabled; });
+  elements.togglePhotoOutput.disabled = !selectedImage;
+  elements.togglePhotoOutput.textContent = selectedImage?.excluded ? 'Restore to output' : 'Exclude from output';
+  elements.togglePhotoOutput.setAttribute('aria-pressed', String(Boolean(selectedImage?.excluded)));
   elements.photoScale.value = String(scale);
   elements.photoScaleValue.textContent = `${Math.round(scale * 100)}%`;
   elements.photoRotation.value = String(degrees);
@@ -259,18 +290,23 @@ function updatePhotoGesture(gesture, event) {
 function refreshPlan() {
   updatePhotoDetailsAvailability();
   try {
-    plan = planGrid(images, readSettings());
+    const planned = planOutput(images, readSettings());
+    outputPlan = planned.output;
+    plan = planned.preview;
     updateOmittedCaptionsNote();
     if (currentPage >= plan.pages.length) currentPage = Math.max(0, plan.pages.length - 1);
     const presetName = pagePresets[elements.pagePreset.value]?.name ?? 'CUSTOM';
     elements.pageDimensions.textContent = `${presetName} · ${plan.pageWidth} × ${plan.pageHeight} mm`;
     elements.pageCanvas.parentElement.style.aspectRatio = `${plan.pageWidth} / ${plan.pageHeight}`;
     const previewError = renderCurrentPage();
-    if (!previewError && images.length && plan.pages.length) showStatus(`${images.length} picture${images.length === 1 ? '' : 's'} arranged across ${plan.pages.length} page${plan.pages.length === 1 ? '' : 's'}.`, 'success');
-    else if (!images.length) showStatus('');
+    const printableCount = images.filter((image) => !image.excluded).length;
+    const excludedCount = images.length - printableCount;
+    if (!previewError && printableCount) showStatus(`${printableCount} picture${printableCount === 1 ? '' : 's'} arranged across ${outputPlan.pages.length} printable page${outputPlan.pages.length === 1 ? '' : 's'}${excludedCount ? ` · ${excludedCount} excluded for review` : ''}.`, 'success');
+    else if (!images.length || !previewError) showStatus('');
     return previewError;
   } catch (error) {
     plan = null;
+    outputPlan = null;
     updateOmittedCaptionsNote();
     renderCurrentPage();
     showStatus(error.message || 'Check your page and picture sizes.', 'error');
@@ -378,6 +414,7 @@ async function loadFiles(fileList) {
   const decoded = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
   const failed = results.filter((result) => result.status === 'rejected');
   images = decoded;
+  selectedImage = null;
   currentPage = 0;
   elements.uploadSummary.hidden = !images.length;
   elements.imageCount.textContent = String(images.length);
@@ -397,11 +434,43 @@ async function loadFiles(fileList) {
 function clearImages() {
   ++loadSequence;
   images = [];
+  selectedImage = null;
   currentPage = 0;
   elements.uploadSummary.hidden = true;
   elements.fileInput.value = '';
   elements.folderInput.value = '';
   refreshPlan();
+}
+
+function pageIndexForImage(targetPlan, image) {
+  return targetPlan?.pages.findIndex((page) => page.placements.some((placement) => placement.image === image)) ?? -1;
+}
+
+function toggleSelectedPhotoOutput() {
+  if (!selectedImage) return;
+  const image = selectedImage;
+  const wasExcluded = Boolean(image.excluded);
+  const oldPage = currentPage;
+  const oldExcludedStart = plan?.pages.findIndex((page) => page.excluded) ?? -1;
+  const oldExcludedOffset = oldExcludedStart >= 0 && oldPage >= oldExcludedStart ? oldPage - oldExcludedStart : 0;
+  image.excluded = !wasExcluded;
+  refreshPlan();
+
+  const remainingExcludedPages = excludedPageIndexes();
+  if (!wasExcluded) {
+    // Keep working through printable pages; the excluded review pages remain one jump away.
+    currentPage = outputPlan?.pages.length
+      ? clamp(oldPage, 0, outputPlan.pages.length - 1)
+      : remainingExcludedPages[0] ?? 0;
+  } else if (remainingExcludedPages.length) {
+    // Stay in the review section while there are still pictures to restore.
+    const offset = clamp(oldExcludedOffset, 0, remainingExcludedPages.length - 1);
+    currentPage = remainingExcludedPages[offset];
+  } else {
+    // The last restored picture returns to its printable position.
+    currentPage = Math.max(0, pageIndexForImage(plan, image));
+  }
+  renderCurrentPage();
 }
 
 elements.pagePreset.addEventListener('change', () => setPreset(elements.pagePreset.value));
@@ -430,6 +499,14 @@ elements.folderInput.addEventListener('change', (event) => loadFiles(event.targe
 elements.clearImages.addEventListener('click', clearImages);
 elements.prevPage.addEventListener('click', () => { if (currentPage > 0) { currentPage -= 1; renderCurrentPage(); } });
 elements.nextPage.addEventListener('click', () => { if (plan && currentPage < plan.pages.length - 1) { currentPage += 1; renderCurrentPage(); } });
+elements.jumpToExcluded.addEventListener('click', () => {
+  const firstExcluded = excludedPageIndexes()[0];
+  if (firstExcluded !== undefined) {
+    currentPage = firstExcluded;
+    renderCurrentPage();
+  }
+});
+elements.togglePhotoOutput.addEventListener('click', toggleSelectedPhotoOutput);
 window.addEventListener('resize', fitPaperToStage);
 
 elements.photoOverlay.addEventListener('pointerdown', (event) => {
@@ -524,7 +601,7 @@ elements.uploadZone.addEventListener('drop', (event) => {
 });
 
 async function exportGrid(format) {
-  if (!plan?.pages.length || isExporting) return;
+  if (!outputPlan?.pages.length || isExporting) return;
   isExporting = true;
   elements.progressWrap.hidden = false;
   elements.progressBar.style.width = '0%';
@@ -534,7 +611,7 @@ async function exportGrid(format) {
   showStatus(isJpg ? 'Making your JPG pages…' : 'Making your print-ready PDF…');
   try {
     const exporter = isJpg ? exportJpgs : exportPdf;
-    const blob = await exporter(plan, {
+    const blob = await exporter(outputPlan, {
       dpi: 300,
       onProgress(completed, total) {
         const percent = total ? Math.round((completed / total) * 100) : 0;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitPictureToPage, planGrid } from './layout.js';
+import { fitPictureToPage, planGrid, planOutput } from './layout.js';
 
 const a4 = {
   pageWidth: 210, pageHeight: 297, pictureWidth: 50, pictureHeight: 70,
@@ -158,4 +158,35 @@ test('fit to page only leaves extra room for text when needed', () => {
   assert.ok(caption.y > photo.imageY + photo.imageHeight);
   assert.ok(caption.y + caption.height <= settings.pageHeight);
   assert.throws(() => fitPictureToPage({ ...settings, margin: 110 }, { keepText: false }), /Not enough printable area/);
+});
+
+test('excluded pictures are packed onto preview-only pages at the end and can be restored in original order', () => {
+  const settings = { ...a4, pageWidth: 120, pageHeight: 90, margin: 10, padding: 2, gap: 0 };
+  const images = ['A', 'B', 'C', 'D', 'E'].map(name => ({ ...portrait, name }));
+  images[1].excluded = true;
+  images[1].edit = { degrees: 23 };
+  images[3].excluded = true;
+  const names = plan => plan.pages.map(page => page.placements.map(({ image }) => image.name));
+  const { output, preview, excludedCount } = planOutput(images, settings);
+  assert.equal(excludedCount, 2);
+  assert.deepEqual(names(output), [['A', 'C'], ['E']]);
+  assert.deepEqual(names(preview), [['A', 'C'], ['E'], ['B', 'D']]);
+  assert.deepEqual(preview.pages.map(page => Boolean(page.excluded)), [false, false, true]);
+  assert.equal(preview.pages[2].placements[0].rotation, 23);
+
+  images[1].excluded = false;
+  const restored = planOutput(images, settings);
+  assert.deepEqual(names(restored.output), [['A', 'B'], ['C', 'E']]);
+  assert.deepEqual(names(restored.preview), [['A', 'B'], ['C', 'E'], ['D']]);
+  assert.equal(restored.output.pages[0].placements[1].rotation, 23);
+});
+
+test('with every picture excluded there are preview pages but nothing to export', () => {
+  const images = [{ ...portrait, excluded: true }];
+  const { output, preview, excludedCount } = planOutput(images, a4);
+  assert.equal(excludedCount, 1);
+  assert.equal(output.pages.length, 0);
+  assert.equal(preview.pages.length, 1);
+  assert.equal(preview.pages[0].excluded, true);
+  assert.equal(preview.pages[0].placements[0].image, images[0]);
 });
