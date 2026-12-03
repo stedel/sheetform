@@ -33,3 +33,7 @@ pnpm build
 ```
 
 The production build goes into `dist/` and can be served by a static web server.
+
+## Deploy to GitHub Pages
+
+In the GitHub repository, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Pushes to `main` then run the tests, build the app, and publish it. You can also run **Deploy to GitHub Pages** manually from the **Actions** tab.
